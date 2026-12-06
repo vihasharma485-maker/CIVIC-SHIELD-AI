@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body {
+            color: #17212b;
+            font-family: Arial, sans-serif;
+            margin: 0;
+        }
+        .panel {
+            background: #f5f8fc;
+            border: 1px solid #dbe3ec;
+            border-radius: 14px;
+            padding: 20px;
+        }
+        .button-row {
+            display: grid;
+            gap: 10px;
+            grid-template-columns: 1fr 1fr;
+        }
+        p {
+            font-size: 17px;
+            line-height: 1.5;
+            margin: 0 0 16px;
+        }
+        label {
+            display: block;
+            font-size: 17px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        select, button {
+            border-radius: 9px;
+            font-size: 18px;
+            min-height: 48px;
+            padding: 10px 14px;
+        }
+        select {
+            background: white;
+            border: 1px solid #8795a5;
+            margin-bottom: 14px;
+            width: 100%;
+        }
+        button {
+            background: #1769aa;
+            border: 0;
+            color: white;
+            cursor: pointer;
+            font-weight: 700;
+            width: 100%;
+        }
+        button:disabled {
+            cursor: not-allowed;
+            opacity: .65;
+        }
+        #status {
+            background: white;
+            border-radius: 8px;
+            margin-top: 14px;
+            min-height: 28px;
+            padding: 12px;
+        }
+    </style>
+</head>
+<body>
+    <main class="panel">
+        <p>
+            This separate form is voice-only. The app will ask for your name,
+            location, and complaint, then read the details back to you.
+            Say “yes” to submit or “no” to start again.
+        </p>
+        <p>
+            Use an updated Chrome or Edge browser, an internet connection,
+            and allow microphone access.
+        </p>
+        <label for="language">Choose speaking language / बोलने की भाषा चुनें</label>
+        <select id="language">
+            <option value="hi-IN">Hindi / हिन्दी</option>
+            <option value="en-IN">English</option>
+        </select>
+        <div class="button-row">
+            <button id="start" type="button">Start / शुरू करें</button>
+            <button id="stop" type="button" disabled>Stop / रोकें</button>
+        </div>
+        <div id="status" role="status" aria-live="polite">
+            Press Start, then allow microphone access.
+        </div>
+    </main>
+
+    <script>
+        const statusBox = document.getElementById("status");
+        const startButton = document.getElementById("start");
+        const stopButton = document.getElementById("stop");
+        const languageSelect = document.getElementById("language");
+        const SpeechRecognition =
+            window.SpeechRecognition || window.webkitSpeechRecognition;
+        const speechSynthesis = window.speechSynthesis;
+        let recognition = null;
+        let language = "hi-IN";
+        let fieldIndex = 0;
+        let values = [];
+        let activePurpose = null;
+        let recognizedText = "";
+        let recognitionError = "";
+        let recognitionTimeout = null;
+        let recognitionTimedOut = false;
+        let retryCount = 0;
+        let flowActive = false;
+
+        function speak(text, next) {
+            if (!flowActive) return;
+            statusBox.textContent = text;
+            speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = language;
+            utterance.rate = 0.9;
+            utterance.volume = 1;
+            utterance.onend = function () {
+                if (flowActive && next) next();
+            };
+            utterance.onerror = function () {
+                if (!flowActive) return;
+                statusBox.textContent =
+                    "Audio playback was unavailable. Press Start to try again.";
+                flowActive = false;
+                startButton.disabled = false;
+                stopButton.disabled = true;
+            };
+            speechSynthesis.speak(utterance);
+        }
+
+        function beginRecognition(purpose) {
+            if (!flowActive) return;
+            window.clearTimeout(recognitionTimeout);
+            activePurpose = purpose;
+            recognizedText = "";
+            recognitionError = "";
+            recognitionTimedOut = false;
+            recognition.lang = language;
+            statusBox.textContent = language === "hi-IN"
+                ? "सुन रहा है... अब बोलिए।"
+                : "Listening... Please speak now.";
+            try {
+                recognition.start();
+                recognitionTimeout = window.setTimeout(function () {
+                    if (activePurpose === purpose && !recognizedText) {
+                        recognitionTimedOut = true;
+                        recognitionError = language === "hi-IN"
+                            ? "आवाज़ नहीं मिली। माइक्रोफ़ोन अनुमति और डिवाइस जाँचें, फिर Start दबाएँ।"
+                            : "No voice detected. Check microphone permission and device, then press Start.";
+                        recognition.stop();
+                    }
+                }, 12000);
+            } catch (error) {
+                statusBox.textContent =
+                    "Microphone could not start. Press Start and try again.";
+                startButton.disabled = false;
+                activePurpose = null;
+            }
+        }
+
+        function askForField() {
+            const prompts = language === "hi-IN"
+                ? [
+                    "कृपया अपना नाम बताइए।",
+                    "कृपया अपना मोहल्ला, वार्ड या जगह बताइए।",
+                    "अब अपनी नागरिक समस्या बताइए।",
+                ]
+                : [
+                    "Please say your name.",
+                    "Please say your area, ward, or location.",
+                    "Please describe your civic problem.",
+                ];
+            speak(prompts[fieldIndex], function () {
+                beginRecognition("field");
+            });
+        }
+
+        function readBackAndConfirm() {
+            const summary = language === "hi-IN"
+                ? "आपका नाम " + values[0] + " है। जगह " + values[1] +
+                  " है। शिकायत: " + values[2] +
+                  "। सही होने पर हाँ बोलें। दोबारा शुरू करने के लिए नहीं बोलें।"
+                : "Your name is " + values[0] + ". Your location is " +
+                  values[1] + ". Your complaint is: " + values[2] +
+                  ". Say yes to submit, or no to start again.";
+            speak(summary, function () {
+                beginRecognition("confirmation");
+            });
+        }
+
+        function restartFlow() {
+            fieldIndex = 0;
+            values = [];
+            retryCount = 0;
+            askForField();
+        }
+
+        function submitByVoice() {
+            const submissionId = (
+                window.crypto && window.crypto.randomUUID
+                    ? window.crypto.randomUUID()
+                    : String(Date.now()) + "-" + Math.random().toString(16).slice(2)
+            );
+            flowActive = false;
+            startButton.disabled = true;
+            stopButton.disabled = true;
+            statusBox.textContent = "Submitting your confirmed complaint...";
+            window.parent.postMessage({
+                isStreamlitMessage: true,
+                type: "streamlit:setComponentValue",
+                value: {
+                    name: values[0],
+                    location: values[1],
+                    description: values[2],
+                    confirmed: true,
+                    submission_id: submissionId
+                },
+                dataType: "json"
+            }, "*");
+        }
+
+        function handleRecognitionEnd() {
+            window.clearTimeout(recognitionTimeout);
+            recognitionTimeout = null;
+            if (!flowActive) {
+                startButton.disabled = false;
+                stopButton.disabled = true;
+                return;
+            }
+            const purpose = activePurpose;
+            activePurpose = null;
+
+            if (recognitionError) {
+                statusBox.textContent = recognitionError;
+                flowActive = false;
+                startButton.disabled = false;
+                stopButton.disabled = true;
+                recognitionTimedOut = false;
+                return;
+            }
+
+            if (!recognizedText) {
+                retryCount += 1;
+                if (retryCount <= 2 && purpose) {
+                    const retryPrompt = language === "hi-IN"
+                        ? "आवाज़ साफ़ नहीं सुनाई दी। कृपया फिर से बोलिए।"
+                        : "I could not hear that clearly. Please say it again.";
+                    speak(retryPrompt, function () {
+                        if (purpose === "field") {
+                            askForField();
+                        } else {
+                            readBackAndConfirm();
+                        }
+                    });
+                } else {
+                    statusBox.textContent =
+                        "I could not hear you. Press Start to try again.";
+                    flowActive = false;
+                    startButton.disabled = false;
+                    stopButton.disabled = true;
+                }
+                return;
+            }
+
+            retryCount = 0;
+            if (purpose === "field") {
+                values[fieldIndex] = recognizedText;
+                fieldIndex += 1;
+                if (fieldIndex < 3) {
+                    askForField();
+                } else {
+                    readBackAndConfirm();
+                }
+                return;
+            }
+
+            const answer = recognizedText.trim().toLowerCase();
+            const saidYes = /^(yes|yeah|yep|haan|han|ha)\b/.test(answer)
+                || answer.startsWith("हाँ")
+                || answer.startsWith("हां")
+                || answer.startsWith("जी");
+            const saidNo = /^(no|nope|nah)\b/.test(answer)
+                || answer.startsWith("नहीं")
+                || answer.startsWith("नही");
+
+            if (saidYes) {
+                submitByVoice();
+            } else if (saidNo) {
+                speak(
+                    language === "hi-IN"
+                        ? "ठीक है। फिर से शुरू करते हैं।"
+                        : "Okay. Let's start again.",
+                    restartFlow
+                );
+            } else {
+                speak(
+                    language === "hi-IN"
+                        ? "कृपया हाँ या नहीं बोलिए।"
+                        : "Please say yes or no.",
+                    readBackAndConfirm
+                );
+            }
+        }
+
+        if (!SpeechRecognition || !speechSynthesis) {
+            statusBox.textContent =
+                "Voice features are not supported here. Please use an updated Chrome or Edge browser.";
+            startButton.disabled = true;
+        } else {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            recognition.onresult = function (event) {
+                recognizedText = event.results[0][0].transcript.trim();
+            };
+            recognition.onerror = function (event) {
+                if (recognitionTimedOut) return;
+                if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+                    recognitionError =
+                        "Microphone or speech access was denied. Allow access in browser settings and press Start.";
+                } else if (event.error === "audio-capture") {
+                    recognitionError =
+                        "No microphone was found. Connect a microphone and press Start.";
+                } else if (event.error === "network") {
+                    recognitionError = language === "hi-IN"
+                        ? "ब्राउज़र की ऑनलाइन आवाज़ सेवा से कनेक्शन नहीं हुआ। इंटरनेट जाँचें या Chrome/Edge में फिर कोशिश करें।"
+                        : "Could not connect to the browser's online speech service. Check the internet or retry in Chrome/Edge.";
+                } else if (event.error === "no-speech") {
+                    recognitionError =
+                        "No voice was detected. Speak clearly after the prompt, then press Start to retry.";
+                } else {
+                    recognitionError = "Voice recognition error: " + event.error
+                        + ". Press Start to try again.";
+                }
+            };
+            recognition.onend = handleRecognitionEnd;
+
+            stopButton.addEventListener("click", function () {
+                const wasListening = activePurpose !== null;
+                flowActive = false;
+                window.clearTimeout(recognitionTimeout);
+                recognitionTimeout = null;
+                activePurpose = null;
+                recognizedText = "";
+                recognitionError = "";
+                speechSynthesis.cancel();
+                stopButton.disabled = true;
+                statusBox.textContent = language === "hi-IN"
+                    ? "वॉइस शिकायत रोक दी गई। शुरू करने के लिए Start दबाएँ।"
+                    : "Voice complaint stopped. Press Start when you are ready.";
+
+                if (wasListening && recognition) {
+                    startButton.disabled = true;
+                    recognition.abort();
+                } else {
+                    startButton.disabled = false;
+                }
+            });
+
+            startButton.addEventListener("click", function () {
+                language = languageSelect.value;
+                startButton.disabled = true;
+                stopButton.disabled = false;
+                flowActive = true;
+                if (
+                    !navigator.mediaDevices
+                    || !navigator.mediaDevices.getUserMedia
+                ) {
+                    statusBox.textContent =
+                        "Microphone access is unavailable. Open this app on localhost or HTTPS in Chrome/Edge.";
+                    flowActive = false;
+                    startButton.disabled = false;
+                    stopButton.disabled = true;
+                    return;
+                }
+
+                navigator.mediaDevices.getUserMedia({ audio: true })
+                    .then(function (stream) {
+                        stream.getTracks().forEach(function (track) {
+                            track.stop();
+                        });
+                        if (!flowActive) return;
+                        speak(
+                            language === "hi-IN"
+                                ? "नमस्ते। मैं आपका नाम, जगह और शिकायत पूछूँगा। अंत में सब कुछ पढ़कर सुनाऊँगा। सही होने पर हाँ बोलें, दोबारा शुरू करने के लिए नहीं बोलें।"
+                                : "Hello. I will ask your name, location, and complaint. Then I will read them back. Say yes to submit or no to start again.",
+                            restartFlow
+                        );
+                    })
+                    .catch(function (error) {
+                        if (!flowActive) return;
+                        statusBox.textContent =
+                            "Microphone access failed: " + error.message
+                            + ". Allow microphone permission and try again.";
+                        flowActive = false;
+                        startButton.disabled = false;
+                        stopButton.disabled = true;
+                    });
+            });
+        }
+
+        function setFrameHeight() {
+            window.parent.postMessage({
+                isStreamlitMessage: true,
+                type: "streamlit:setFrameHeight",
+                height: document.body.scrollHeight
+            }, "*");
+        }
+
+        window.addEventListener("message", function (event) {
+            if (event.data && event.data.type === "streamlit:render") {
+                window.requestAnimationFrame(setFrameHeight);
+            }
+        });
+
+        window.parent.postMessage({
+            isStreamlitMessage: true,
+            type: "streamlit:componentReady",
+            apiVersion: 1
+        }, "*");
+        window.setTimeout(setFrameHeight, 100);
+    </script>
+</body>
+</html>
