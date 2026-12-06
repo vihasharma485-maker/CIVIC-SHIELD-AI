@@ -141,10 +141,16 @@ st.markdown(
     <style>
     .block-container {padding-top: 2rem; padding-bottom: 2rem;}
     [data-testid="stMetric"] {
-        background-color: #f6f8fa;
-        border: 1px solid #e6e9ee;
+        background-color: var(--secondary-background-color, #f6f8fa);
+        border: 1px solid rgba(128, 128, 128, 0.25);
         border-radius: 12px;
         padding: 16px;
+        color: var(--text-color, #1f2937);
+    }
+    [data-testid="stMetricLabel"],
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricDelta"] {
+        color: var(--text-color, #1f2937) !important;
     }
     </style>
     """,
