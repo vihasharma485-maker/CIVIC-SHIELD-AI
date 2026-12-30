@@ -94,7 +94,7 @@ def recommend_department(category):
 def detect_priority(description):
     text = description.lower()
     high_keywords = (
-        "major flooding", "burst pipe", "severe flooding",
+        "major flood", "major flooding", "burst pipe", "severe flooding",
         "dangerous road", "overflowing sewage", "emergency",
         "electric pole fell", "fallen electric pole", "power pole fell",
         "khamba gir", "khambha gir", "bijli ka khamba",
@@ -141,10 +141,16 @@ st.markdown(
     <style>
     .block-container {padding-top: 2rem; padding-bottom: 2rem;}
     [data-testid="stMetric"] {
-        background-color: #f6f8fa;
-        border: 1px solid #e6e9ee;
+        background-color: var(--secondary-background-color, #f6f8fa);
+        border: 1px solid rgba(128, 128, 128, 0.25);
         border-radius: 12px;
         padding: 16px;
+        color: var(--text-color, #1f2937);
+    }
+    [data-testid="stMetricLabel"],
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricDelta"] {
+        color: var(--text-color, #1f2937) !important;
     }
     </style>
     """,
@@ -154,11 +160,12 @@ st.markdown(
 st.title("🏙️ CivicFlow AI")
 st.caption("Agentic AI for Citizen Complaint Resolution")
 
-register_tab, senior_tab, dashboard_tab, track_tab = st.tabs([
+register_tab, senior_tab, dashboard_tab, track_tab, future_tab = st.tabs([
     "📝 Register Complaint",
     "🎙️ Senior Citizen Voice",
     "📊 Admin Dashboard",
     "🔍 Track Complaint",
+    "🚀 Future Scope",
 ])
 
 with register_tab:
@@ -389,7 +396,11 @@ with register_tab:
         f"🏢 Recommended department: **{recommend_department(category)}**"
     )
 
-    if st.button("Submit Complaint", type="primary", use_container_width=True):
+    if st.button(
+        "Submit Complaint",
+        type="primary",
+        use_container_width=True,
+    ):
         missing_fields = []
         if not name.strip():
             missing_fields.append("name")
@@ -616,3 +627,23 @@ with track_tab:
                     st.info("Your complaint is currently being processed. 🔄")
                 else:
                     st.warning("Your complaint is pending. ⏳")
+
+with future_tab:
+    st.subheader("Future Scope")
+    st.write(
+        "The following enhancements could make CivicFlow more accessible, "
+        "secure, and scalable:"
+    )
+    st.markdown(
+        """
+        - **Real AI/LLM classification** for understanding and categorizing complaints
+        - **Citizen login** with **OTP verification**
+        - **Email/SMS notifications** for complaint updates
+        - **Map integration** for locating civic issues
+        - **Photo uploads** to provide evidence with complaints
+        - **Officer/department login** to manage assigned complaints
+        - **Cloud database** for reliable, scalable data storage
+        - **Mobile application** for access on smartphones
+        - **Multilingual expansion** to support more local languages
+        """
+    )
